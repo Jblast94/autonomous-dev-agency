@@ -2,6 +2,7 @@ import streamlit as st
 import redis
 import os
 import json
+import time
 from kubernetes import client, config
 from datetime import datetime
 
@@ -62,18 +63,28 @@ st.divider()
 st.subheader("📢 Dispatch Task")
 
 with st.form("dispatch_form"):
-    task_type = st.selectbox("Task Type", ["shell", "echo", "python"])
-    command = st.text_input("Command / Message", value="echo 'Hello World'")
+    task_type = st.selectbox(
+        "Task Type",
+        ["shell", "echo", "python"],
+        help="Select the type of task to dispatch to the worker swarm.",
+    )
+    command = st.text_area(
+        "Command / Message",
+        value="echo 'Hello World'",
+        help="Enter the shell command, message to echo, or Python code to execute.",
+    )
 
     submitted = st.form_submit_button("Dispatch to Swarm")
     if submitted and redis_connected:
-        task_payload = json.dumps({
-            "id": f"task-{int(datetime.now().timestamp())}",
-            "type": task_type,
-            "command": command,
-            "message": command, # for echo
-            "timestamp": str(datetime.now())
-        })
+        task_payload = json.dumps(
+            {
+                "id": f"task-{int(datetime.now().timestamp())}",
+                "type": task_type,
+                "command": command,
+                "message": command,  # for echo
+                "timestamp": str(datetime.now()),
+            }
+        )
         r.lpush("agency:tasks", task_payload)
         st.success("Task dispatched to Redis Queue!")
 
@@ -85,17 +96,20 @@ if k8s_connected:
     pods = v1.list_namespaced_pod(namespace="agency")
     pod_data = []
     for pod in pods.items:
-        pod_data.append({
-            "Name": pod.metadata.name,
-            "Status": pod.status.phase,
-            "IP": pod.status.pod_ip,
-            "Node": pod.spec.node_name,
-            "Created": str(pod.metadata.creation_timestamp)
-        })
+        pod_data.append(
+            {
+                "Name": pod.metadata.name,
+                "Status": pod.status.phase,
+                "IP": pod.status.pod_ip,
+                "Node": pod.spec.node_name,
+                "Created": str(pod.metadata.creation_timestamp),
+            }
+        )
     st.dataframe(pod_data, use_container_width=True)
 else:
     st.info("Kubernetes connection required to see pod status.")
 
 # --- Auto-Refresh ---
 if st.checkbox("Auto-Refresh (5s)"):
+    time.sleep(5)
     st.rerun()
